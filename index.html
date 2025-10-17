@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>MQTT Control Panel – shiftr.io</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <!-- mqtt.js UMD from unpkg -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    :root{--bg:#0f172a;--card:#111827;--ink:#e5e7eb;--muted:#9ca3af;--accent:#22d3ee}
+    *{box-sizing:border-box} body{margin:0;background:#0b1020;font:14px/1.5 system-ui,Segoe UI,Roboto}
+    .wrap{max-width:1100px;margin:24px auto;padding:0 16px;color:var(--ink)}
+    h1{font-size:22px;margin:0 0 12px} .row{display:grid;gap:16px}
+    .grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .card{background:var(--card);border:1px solid #1f2937;border-radius:14px;padding:16px}
+    label{display:block;font-size:12px;color:var(--muted);margin:8px 0 6px}
+    input,select,textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid #334155;background:#0b1220;color:var(--ink)}
+    textarea{min-height:90px}
+    button{padding:10px 14px;border-radius:10px;border:0;cursor:pointer;background:#1f2937;color:var(--ink)}
+    button.primary{background:linear-gradient(90deg,#06b6d4,#22d3ee);color:#001018;font-weight:600}
+    .flex{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .pill{padding:4px 10px;border-radius:999px;background:#0b1220;border:1px solid #334155;color:var(--muted);font-size:12px}
+    .ok{color:#10b981}.bad{color:#f87171}
+    pre{white-space:pre-wrap;word-break:break-word;background:#0b1220;border:1px solid #334155;padding:10px;border-radius:10px;max-height:260px;overflow:auto}
+    .mini{font-size:12px;color:var(--muted)}
+    .mt8{margin-top:8px} .mt12{margin-top:12px}
+    .w50{width:50px;text-align:center}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>MQTT Control Panel – shiftr.io</h1>
+
+  <div class="row grid-3">
+    <div class="card">
+      <div class="flex" style="justify-content:space-between">
+        <div class="pill">Kết nối</div>
+        <div id="status" class="pill">Đang ngắt</div>
+      </div>
+      <label>WebSocket URL</label>
+      <input id="url" value="wss://dangkhoa.cloud.shiftr.io" />
+      <label>Username</label>
+      <input id="user" value="dangkhoa" />
+      <label>Password / Token</label>
+      <input id="pass" value="T8qlP3jfeo3FULfx" />
+      <label>MQTT Client ID</label>
+      <input id="clientId" placeholder="(để trống sẽ tự sinh)" />
+      <div class="flex mt12">
+        <button class="primary" id="btnConnect">Kết nối</button>
+        <button id="btnDisconnect">Ngắt</button>
+      </div>
+      <div class="mini mt8">Tip: shiftr.io hỗ trợ WebSocket bảo mật (wss) qua cổng 443.</div>
+    </div>
+
+    <div class="card">
+      <div class="pill">Thiết bị</div>
+      <label>Device ID (khớp với sketch)</label>
+      <input id="dev" value="ESP32_Lab01" />
+      <div class="mt8 mini">Các topic sẽ là:
+        <div class="mini" id="topicPreview"></div>
+      </div>
+      <div class="mt12 flex">
+        <button id="btnStartSub" class="primary">Sub Tele</button>
+        <button id="btnStopSub">Unsub Tele</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="pill">Trạng thái</div>
+      <div class="mt8">Lần cuối nhận:
+        <div id="last" class="mini">(chưa có)</div>
+      </div>
+      <div class="mt12">Tele gần nhất:</div>
+      <pre id="tele"></pre>
+    </div>
+  </div>
+
+  <div class="row grid-2 mt12">
+    <div class="card">
+      <div class="pill">Điều khiển môi trường (chia nhỏ)</div>
+      <div class="row grid-3 mt12">
+        <div>
+          <label>Nhiệt độ (°C)</label>
+          <div class="flex">
+            <input id="tVal" value="30.5"/><button id="sendT" class="primary">Gửi</button>
+          </div>
+        </div>
+        <div>
+          <label>Độ ẩm (%)</label>
+          <div class="flex">
+            <input id="hVal" value="65"/><button id="sendH" class="primary">Gửi</button>
+          </div>
+        </div>
+        <div>
+          <label>Áp suất (hPa)</label>
+          <div class="flex">
+            <input id="pVal" value="1001.3"/><button id="sendP" class="primary">Gửi</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pill mt12">Gửi gộp (JSON)</div>
+      <div class="flex mt8">
+        <input id="envJson" value='{"t":30.2,"h":60,"p":1002.5}' />
+        <button id="sendEnv">Gửi ENV</button>
+      </div>
+
+      <div class="pill mt12">LED & Period</div>
+      <div class="flex mt8">
+        <button id="ledOn">LED ON</button>
+        <button id="ledOff">LED OFF</button>
+        <span class="mini" style="margin-left:8px">Period (ms):</span>
+        <input id="period" class="w50" value="5000" />
+        <button id="periodSend">Set</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="pill">Console</div>
+      <pre id="log"></pre>
+      <div class="flex">
+        <button id="clrLog">Xoá log</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let client = null;
+let isConnected = false;
+let subTopic = null;
+
+const $ = id => document.getElementById(id);
+const log = (msg) => {
+  const el = $('log'); el.textContent += msg + "\n"; el.scrollTop = el.scrollHeight;
+};
+const setStatus = (txt, ok=false) => {
+  $('status').textContent = txt;
+  $('status').style.borderColor = ok ? "#10b981" : "#334155";
+  $('status').style.color = ok ? "#10b981" : "#9ca3af";
+};
+const topicBase = () => `lab/esp32/${$('dev').value}`;
+const topic = t => `${topicBase()}/${t}`;
+
+const refreshPreview = () => {
+  $('topicPreview').innerHTML = [
+    topic('cmd/temp'),
+    topic('cmd/hum'),
+    topic('cmd/press'),
+    topic('cmd/env'),
+    topic('cmd/led'),
+    topic('cmd/period'),
+    topic('tele'),
+  ].map(x=>`<code>${x}</code>`).join('<br/>');
+};
+refreshPreview();
+$('dev').addEventListener('input', refreshPreview);
+
+// Connect
+$('btnConnect').onclick = () => {
+  if (isConnected) return;
+  const url = $('url').value.trim();        // e.g. wss://dangkhoa.cloud.shiftr.io
+  const user = $('user').value.trim();
+  const pass = $('pass').value.trim();
+  const cid  = $('clientId').value.trim() || ('web_'+Math.random().toString(16).slice(2,8));
+
+  try{
+    client = mqtt.connect(url, {
+      clientId: cid,
+      username: user,
+      password: pass,
+      keepalive: 15,
+      reconnectPeriod: 2000,
+      clean: true
+    });
+
+    client.on('connect', () => {
+      isConnected = true;
+      setStatus('Đã kết nối', true);
+      log('✅ Connected: ' + cid);
+    });
+
+    client.on('reconnect', () => log('… reconnecting'));
+    client.on('close',     () => { isConnected=false; setStatus('Đang ngắt'); log('🔌 Disconnected');});
+    client.on('error',     (e) => log('❌ Error: ' + e.message));
+
+    client.on('message', (t, payload) => {
+      const text = payload.toString();
+      log(`⬇ ${t}: ${text}`);
+      if (t.endsWith('/tele')) {
+        $('last').textContent = new Date().toLocaleTimeString();
+        $('tele').textContent = text;
+      }
+    });
+
+  }catch(e){
+    log('❌ Connect error: ' + e.message);
+  }
+};
+
+// Disconnect
+$('btnDisconnect').onclick = () => {
+  if (client) { try{ client.end(true); }catch{} }
+};
+
+// Subscribe tele
+$('btnStartSub').onclick = () => {
+  if (!isConnected) return log('⚠ Chưa kết nối');
+  const t = topic('tele');
+  client.subscribe(t, {qos:0}, (err)=> {
+    if (err) log('❌ Subscribe lỗi: ' + err.message);
+    else { subTopic = t; log('📡 Subscribed: ' + t); }
+  });
+};
+$('btnStopSub').onclick = () => {
+  if (client && subTopic) client.unsubscribe(subTopic, ()=>log('🛑 Unsubscribed: ' + subTopic));
+  subTopic = null;
+};
+
+// Publish helper
+function pub(t, msg){
+  if (!isConnected) return log('⚠ Chưa kết nối');
+  const tp = topic(t);
+  client.publish(tp, msg, {qos:0, retain:false}, err=>{
+    if (err) log('❌ Publish lỗi: '+err.message);
+    else log(`⬆ ${tp}: ${msg}`);
+  });
+}
+
+// Controls
+$('sendT').onclick   = ()=> pub('cmd/temp',  $('tVal').value.trim());
+$('sendH').onclick   = ()=> pub('cmd/hum',   $('hVal').value.trim());
+$('sendP').onclick   = ()=> pub('cmd/press', $('pVal').value.trim());
+$('sendEnv').onclick = ()=> pub('cmd/env',   $('envJson').value.trim());
+$('ledOn').onclick   = ()=> pub('cmd/led',   'ON');
+$('ledOff').onclick  = ()=> pub('cmd/led',   'OFF');
+$('periodSend').onclick = ()=> pub('cmd/period', $('period').value.trim());
+
+// Misc
+$('clrLog').onclick = ()=> $('log').textContent = '';
+</script>
+</body>
+</html>
